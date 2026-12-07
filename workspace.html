@@ -1,0 +1,404 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ClariScope — Scoping Workspace</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div class="wrap">
+    <header id="csHeader"></header>
+
+    <main class="split">
+      <!-- LEFT: CLIENT BRIEF INPUT -->
+      <section class="card" aria-label="Client Input">
+        <div class="panel-head">
+          <h2>Client Message / Brief</h2>
+          <div class="chips">
+            <button type="button" class="chip" data-sample="website">Website Brief</button>
+            <button type="button" class="chip" data-sample="app">App MVP</button>
+            <button type="button" class="chip" data-sample="redesign">Portfolio Redesign</button>
+          </div>
+        </div>
+
+        <textarea
+          id="clientInput"
+          rows="8"
+          placeholder="Paste a client message here or pick a sample brief..."
+        ></textarea>
+
+        <div class="btn-row">
+          <button id="analyzeBtn" type="button" class="btn btn-primary">✨ Analyze Scope</button>
+          <button id="voiceBtn" type="button" class="btn btn-voice">🎤 Voice Input</button>
+          <button id="resetBtn" type="button" class="btn btn-ghost">Reset</button>
+        </div>
+
+        <div class="panel-head" style="margin-top: 12px; margin-bottom: 0;">
+          <span id="engineText" class="muted">Engine: Built-In Analyzer + Quote Verifier</span>
+          <span id="voiceInfo" class="muted"></span>
+        </div>
+
+        <div class="inner-card" style="margin-top: 14px;">
+          <h3>Highlighted Brief</h3>
+          <div id="highlightedBrief" class="highlighted">
+            Vague terms in your client brief will appear highlighted here.
+          </div>
+        </div>
+
+        <div class="inner-card">
+          <h3>Verbatim Quote Audit Log</h3>
+          <ul id="quoteLog" class="item-list">
+            <li class="empty">Run an analysis to verify quotes against the client brief.</li>
+          </ul>
+        </div>
+      </section>
+
+      <!-- RIGHT: STRUCTURED BREAKDOWN, CHECKLIST & QUESTIONS -->
+      <section class="card" aria-label="Scope Output">
+        <div class="panel-head">
+          <h2>Verified Scope &amp; Action Plan</h2>
+          <span id="statsLabel" class="muted">0 verified · 0 vague · 0 gaps</span>
+        </div>
+
+        <div class="inner-card">
+          <div style="display: flex; justify-content: space-between; font-size: 0.88rem;">
+            <strong>Brief Clarity Score</strong>
+            <span id="clarityText" class="muted">— / 100</span>
+          </div>
+          <div class="meter-bar">
+            <div id="clarityBar" class="meter-fill"></div>
+          </div>
+        </div>
+
+        <div class="inner-card">
+          <h3>✅ Confirmed Requirements (Quote-Verified)</h3>
+          <ul id="confirmedList" class="item-list" style="margin-top: 10px;">
+            <li class="empty">No verified items yet.</li>
+          </ul>
+        </div>
+
+        <div class="two-col">
+          <div class="inner-card" style="margin-bottom: 0;">
+            <h3>⚠️ Vague Wording</h3>
+            <ul id="vagueList" class="item-list" style="margin-top: 10px;">
+              <li class="empty">None flagged yet.</li>
+            </ul>
+          </div>
+
+          <div class="inner-card" style="margin-bottom: 0;">
+            <h3>❓ Missing Decisions</h3>
+            <ul id="missingList" class="item-list" style="margin-top: 10px;">
+              <li class="empty">None flagged yet.</li>
+            </ul>
+          </div>
+        </div>
+
+        <div class="inner-card">
+          <div class="panel-head">
+            <h3>📋 Editable Scope Checklist</h3>
+            <div style="display: flex; gap: 6px;">
+              <button id="undoBtn" type="button" class="btn btn-ghost btn-sm" disabled>↶ Undo Remove</button>
+              <button id="addItemBtn" type="button" class="btn btn-ghost btn-sm">+ Add Item</button>
+            </div>
+          </div>
+          <ul id="checklistEl" class="item-list">
+            <li class="empty">Checklist items will appear here after analysis.</li>
+          </ul>
+        </div>
+
+        <div class="inner-card">
+          <div class="panel-head">
+            <h3>💬 Client Clarification Questions</h3>
+            <button id="copyBtn" type="button" class="btn btn-primary btn-sm">📋 Copy Questions</button>
+          </div>
+          <ol id="questionsEl" class="q-list">
+            <li class="empty">Generated questions will appear here.</li>
+          </ol>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <script src="shared.js"></script>
+  <script>
+    csMountChrome("workspace");
+
+    const settings = csGetSettings();
+    const state = { checklist: [], deleted: [] };
+
+    const ui = {
+      clientInput: document.getElementById("clientInput"),
+      analyzeBtn: document.getElementById("analyzeBtn"),
+      voiceBtn: document.getElementById("voiceBtn"),
+      resetBtn: document.getElementById("resetBtn"),
+      engineText: document.getElementById("engineText"),
+      voiceInfo: document.getElementById("voiceInfo"),
+      highlightedBrief: document.getElementById("highlightedBrief"),
+      quoteLog: document.getElementById("quoteLog"),
+      statsLabel: document.getElementById("statsLabel"),
+      clarityText: document.getElementById("clarityText"),
+      clarityBar: document.getElementById("clarityBar"),
+      confirmedList: document.getElementById("confirmedList"),
+      vagueList: document.getElementById("vagueList"),
+      missingList: document.getElementById("missingList"),
+      checklistEl: document.getElementById("checklistEl"),
+      undoBtn: document.getElementById("undoBtn"),
+      addItemBtn: document.getElementById("addItemBtn"),
+      questionsEl: document.getElementById("questionsEl"),
+      copyBtn: document.getElementById("copyBtn")
+    };
+
+    if (csGetApiKey()) {
+      ui.engineText.textContent = "Engine: Gemini API + Quote Verifier";
+    }
+
+    document.querySelectorAll(".chip[data-sample]").forEach((chip) => {
+      chip.addEventListener("click", () => {
+        ui.clientInput.value = CS_SAMPLES[chip.dataset.sample] || "";
+        sessionStorage.setItem("clariscope_draft_brief", ui.clientInput.value);
+        runAnalysis();
+      });
+    });
+
+    ui.clientInput.addEventListener("input", () => {
+      sessionStorage.setItem("clariscope_draft_brief", ui.clientInput.value);
+    });
+
+    ui.resetBtn.addEventListener("click", () => {
+      ui.clientInput.value = "";
+      sessionStorage.removeItem("clariscope_draft_brief");
+      state.checklist = [];
+      state.deleted = [];
+      ui.highlightedBrief.textContent = "Vague terms in your client brief will appear highlighted here.";
+      ui.quoteLog.innerHTML = `<li class="empty">Run an analysis to verify quotes against the client brief.</li>`;
+      ui.confirmedList.innerHTML = `<li class="empty">No verified items yet.</li>`;
+      ui.vagueList.innerHTML = `<li class="empty">None flagged yet.</li>`;
+      ui.missingList.innerHTML = `<li class="empty">None flagged yet.</li>`;
+      ui.checklistEl.innerHTML = `<li class="empty">Checklist items will appear here after analysis.</li>`;
+      ui.questionsEl.innerHTML = `<li class="empty">Generated questions will appear here.</li>`;
+      ui.clarityText.textContent = "— / 100";
+      ui.clarityBar.style.width = "0%";
+      ui.statsLabel.textContent = "0 verified · 0 vague · 0 gaps";
+      ui.undoBtn.disabled = true;
+      csShowToast("Cleared workspace");
+    });
+
+    function highlightVague(rawText, vagueItems) {
+      let html = csEscapeHtml(rawText);
+      const unique = [...new Set(vagueItems.map((v) => String(v.word || "").trim()).filter(Boolean))];
+      for (const word of unique) {
+        const esc = word.replace(/[-/\\^$*+?.()|[\]{}]/g, "\\$&");
+        html = html.replace(new RegExp(`\\b(${esc})\\b`, "gi"), `<mark class="vague-hl">$1</mark>`);
+      }
+      return html;
+    }
+
+    function renderResult(rawText, result) {
+      const verified = result.confirmed.filter((c) => c.verified);
+      const unverified = result.confirmed.filter((c) => !c.verified);
+
+      ui.highlightedBrief.innerHTML = highlightVague(rawText, result.vague);
+
+      const logs = [
+        ...verified.map(
+          (c) =>
+            `<li class="item-card ok"><span class="tag tag-ok">Verified</span><strong>${csEscapeHtml(c.text)}</strong><span class="quote-note">"${csEscapeHtml(c.quote)}"</span></li>`
+        ),
+        ...unverified.map(
+          (c) =>
+            `<li class="item-card bad"><span class="tag tag-bad">Blocked</span><strong>${csEscapeHtml(c.text)}</strong><span class="quote-note">No exact match in brief</span></li>`
+        )
+      ];
+      ui.quoteLog.innerHTML = logs.length ? logs.join("") : `<li class="empty">No quotes matched yet.</li>`;
+
+      ui.confirmedList.innerHTML = verified.length
+        ? verified
+            .map(
+              (c) =>
+                `<li class="item-card ok"><strong>${csEscapeHtml(c.text)}</strong><span class="quote-note">"${csEscapeHtml(c.quote)}"</span></li>`
+            )
+            .join("")
+        : `<li class="empty">No quote-verified items found.</li>`;
+
+      ui.vagueList.innerHTML = result.vague.length
+        ? result.vague
+            .map(
+              (v) =>
+                `<li class="item-card warn"><span class="tag tag-warn">"${csEscapeHtml(v.word)}"</span>${csEscapeHtml(v.tip || "Clarify criteria")}<span class="quote-note">"${csEscapeHtml(v.quote)}"</span></li>`
+            )
+            .join("")
+        : `<li class="empty">No vague terms detected.</li>`;
+
+      ui.missingList.innerHTML = result.missing.length
+        ? result.missing.map((m) => `<li class="item-card bad">${csEscapeHtml(m)}</li>`).join("")
+        : `<li class="empty">No gaps detected.</li>`;
+
+      ui.questionsEl.innerHTML = result.questions.length
+        ? result.questions.map((q) => `<li>${csEscapeHtml(q)}</li>`).join("")
+        : `<li class="empty">No questions needed.</li>`;
+
+      state.deleted = [];
+      ui.undoBtn.disabled = true;
+      state.checklist = [
+        ...verified.map((c, idx) => ({ id: `c-${Date.now()}-${idx}`, text: c.text, done: false })),
+        ...result.missing.map((m, idx) => ({ id: `m-${Date.now()}-${idx}`, text: `Clarify: ${m}`, done: false }))
+      ];
+      renderChecklist();
+
+      const score = Math.max(15, Math.min(98, 100 - result.vague.length * 8 - result.missing.length * 12 + verified.length * 4));
+      ui.clarityText.textContent = `${score} / 100`;
+      ui.clarityBar.style.width = `${score}%`;
+      ui.statsLabel.textContent = `${verified.length} verified · ${result.vague.length} vague · ${result.missing.length} gaps`;
+    }
+
+    function renderChecklist() {
+      if (!state.checklist.length) {
+        ui.checklistEl.innerHTML = `<li class="empty">No checklist items. Click "+ Add Item" to add one.</li>`;
+        return;
+      }
+
+      ui.checklistEl.innerHTML = state.checklist
+        .map(
+          (item) => `
+          <li class="check-row ${item.done ? "done" : ""}" data-id="${item.id}">
+            <input type="checkbox" class="chk-box" ${item.done ? "checked" : ""} />
+            <input type="text" class="chk-text" value="${csEscapeAttr(item.text)}" />
+            <button type="button" class="del-btn" title="Remove item">✕</button>
+          </li>
+        `
+        )
+        .join("");
+
+      ui.checklistEl.querySelectorAll(".chk-box").forEach((box) => {
+        box.addEventListener("change", (e) => {
+          const row = e.target.closest(".check-row");
+          const item = state.checklist.find((x) => x.id === row.dataset.id);
+          if (item) {
+            item.done = e.target.checked;
+            row.classList.toggle("done", item.done);
+          }
+        });
+      });
+
+      ui.checklistEl.querySelectorAll(".chk-text").forEach((inp) => {
+        inp.addEventListener("input", (e) => {
+          const row = e.target.closest(".check-row");
+          const item = state.checklist.find((x) => x.id === row.dataset.id);
+          if (item) item.text = e.target.value;
+        });
+      });
+
+      ui.checklistEl.querySelectorAll(".del-btn").forEach((btn) => {
+        btn.addEventListener("click", (e) => {
+          const row = e.target.closest(".check-row");
+          const idx = state.checklist.findIndex((x) => x.id === row.dataset.id);
+          if (idx !== -1) {
+            const [removed] = state.checklist.splice(idx, 1);
+            state.deleted.push({ item: removed, idx });
+            ui.undoBtn.disabled = false;
+            renderChecklist();
+            csShowToast("Removed item — Undo available");
+          }
+        });
+      });
+    }
+
+    ui.undoBtn.addEventListener("click", () => {
+      const last = state.deleted.pop();
+      if (!last) return;
+      state.checklist.splice(Math.min(last.idx, state.checklist.length), 0, last.item);
+      ui.undoBtn.disabled = state.deleted.length === 0;
+      renderChecklist();
+      csShowToast("Restored item");
+    });
+
+    ui.addItemBtn.addEventListener("click", () => {
+      state.checklist.push({ id: `new-${Date.now()}`, text: "New scope item", done: false });
+      renderChecklist();
+      const lastInput = ui.checklistEl.querySelector(".check-row:last-child .chk-text");
+      if (lastInput) {
+        lastInput.focus();
+        lastInput.select();
+      }
+    });
+
+    ui.copyBtn.addEventListener("click", async () => {
+      const lines = Array.from(ui.questionsEl.querySelectorAll("li:not(.empty)")).map(
+        (li, i) => `${i + 1}. ${li.textContent.trim()}`
+      );
+      if (!lines.length) {
+        csShowToast("No questions to copy yet");
+        return;
+      }
+      try {
+        await navigator.clipboard.writeText(lines.join("\n"));
+        csShowToast("Copied clarification questions!");
+      } catch {
+        csShowToast("Copy manually from the list");
+      }
+    });
+
+    async function runAnalysis() {
+      const text = ui.clientInput.value.trim();
+      if (!text) {
+        csShowToast("Enter a client message first");
+        return;
+      }
+
+      ui.analyzeBtn.disabled = true;
+      ui.analyzeBtn.textContent = "⏳ Analyzing...";
+
+      try {
+        const key = csGetApiKey();
+        const res = key ? await csAnalyzeWithGemini(text, key) : csAnalyzeLocal(text);
+        renderResult(text, res);
+        csShowToast("Scope updated");
+      } catch {
+        renderResult(text, csAnalyzeLocal(text));
+        csShowToast("Used built-in analyzer");
+      } finally {
+        ui.analyzeBtn.disabled = false;
+        ui.analyzeBtn.textContent = "✨ Analyze Scope";
+      }
+    }
+
+    ui.analyzeBtn.addEventListener("click", runAnalysis);
+
+    const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
+    if (SpeechRec) {
+      const rec = new SpeechRec();
+      rec.lang = settings.voiceLang || "en-US";
+      rec.interimResults = false;
+
+      ui.voiceBtn.addEventListener("click", () => {
+        try {
+          rec.start();
+          ui.voiceInfo.textContent = "🎙️ Listening...";
+        } catch {
+          csShowToast("Voice recognition already active");
+        }
+      });
+
+      rec.onresult = (event) => {
+        const spoken = event.results[0]?.[0]?.transcript || "";
+        if (spoken) {
+          ui.clientInput.value = ui.clientInput.value ? `${ui.clientInput.value.trim()} ${spoken}` : spoken;
+          sessionStorage.setItem("clariscope_draft_brief", ui.clientInput.value);
+          runAnalysis();
+        }
+      };
+
+      rec.onend = () => {
+        setTimeout(() => (ui.voiceInfo.textContent = ""), 1800);
+      };
+    } else {
+      ui.voiceBtn.disabled = true;
+    }
+
+    const savedDraft = sessionStorage.getItem("clariscope_draft_brief");
+    ui.clientInput.value = savedDraft || CS_SAMPLES[settings.defaultSample || "website"] || CS_SAMPLES.website;
+    runAnalysis();
+  </script>
+</body>
+</html>

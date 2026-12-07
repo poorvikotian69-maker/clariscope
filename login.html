@@ -1,0 +1,89 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ClariScope — Sign In</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div class="wrap">
+    <header id="csHeader"></header>
+
+    <section class="card auth-box">
+      <h1 style="margin: 0 0 6px; font-size: 1.45rem;">Sign in to ClariScope</h1>
+      <p class="muted" style="margin: 0 0 18px;">
+        Save your active member profile for this browser session.
+      </p>
+
+      <div id="currentSessionBox" class="inner-card" style="display: none;">
+        <div id="sessionSummary" style="font-size: 0.9rem;"></div>
+        <div class="btn-row" style="margin-top: 10px;">
+          <a href="workspace.html" class="btn btn-primary btn-sm">Go to Workspace</a>
+          <button id="signOutBtn" type="button" class="btn btn-ghost btn-sm">Sign Out</button>
+        </div>
+      </div>
+
+      <form id="loginForm">
+        <div class="field-group">
+          <label for="memberName">Name</label>
+          <input id="memberName" type="text" placeholder="e.g., Poorvi" required />
+        </div>
+
+        <div class="field-group">
+          <label for="memberEmail">Email</label>
+          <input id="memberEmail" type="email" placeholder="name@example.com" required />
+        </div>
+
+        <div class="field-group">
+          <label for="memberRole">Team Role</label>
+          <select id="memberRole">
+            <option value="Team Leader">Team Leader</option>
+            <option value="Frontend & UI">Frontend &amp; UI</option>
+            <option value="Interactions & Voice">Interactions &amp; Voice</option>
+            <option value="QA & Edge Cases">QA &amp; Edge Cases</option>
+          </select>
+        </div>
+
+        <div class="btn-row">
+          <button type="submit" class="btn btn-primary">Continue to Workspace</button>
+          <a href="index.html" class="btn btn-ghost">Back to Home</a>
+        </div>
+      </form>
+    </section>
+  </div>
+
+  <script src="shared.js"></script>
+  <script>
+    csMountChrome("login");
+
+    const user = csGetUser();
+    const sessionBox = document.getElementById("currentSessionBox");
+    const sessionSummary = document.getElementById("sessionSummary");
+
+    if (user) {
+      sessionBox.style.display = "block";
+      sessionSummary.textContent = `Signed in as ${user.name} (${user.role}) — ${user.email}`;
+      document.getElementById("memberName").value = user.name || "";
+      document.getElementById("memberEmail").value = user.email || "";
+      document.getElementById("memberRole").value = user.role || "Team Leader";
+    }
+
+    document.getElementById("signOutBtn")?.addEventListener("click", () => {
+      csClearUser();
+      csShowToast("Signed out");
+      window.location.reload();
+    });
+
+    document.getElementById("loginForm").addEventListener("submit", (e) => {
+      e.preventDefault();
+      const name = document.getElementById("memberName").value.trim();
+      const email = document.getElementById("memberEmail").value.trim();
+      const role = document.getElementById("memberRole").value;
+      csSetUser({ name, email, role });
+      csShowToast(`Welcome, ${name}!`);
+      window.location.href = "workspace.html";
+    });
+  </script>
+</body>
+</html>
